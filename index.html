@@ -55,9 +55,14 @@
                 </div>
             </div>
             <div class="flex items-center space-x-2">
+                <span class="hidden md:inline-flex items-center space-x-1.5 text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1.5 rounded-lg">
+                    <i data-lucide="shield-check" class="w-3.5 h-3.5"></i>
+                    <span>Server-Protected Key</span>
+                </span>
                 <button id="loadSampleBtn" type="button" class="text-xs sm:text-sm font-medium text-indigo-600 hover:text-indigo-700 bg-indigo-50 hover:bg-indigo-100 px-3 py-2 rounded-lg transition-colors flex items-center space-x-1.5">
                     <i data-lucide="sparkles" class="w-4 h-4"></i>
-                    <span>Try Sample DSA Chat</span>
+                    <span class="hidden sm:inline">Try Sample DSA Chat</span>
+                    <span class="sm:hidden">Sample</span>
                 </button>
             </div>
         </div>
@@ -432,103 +437,24 @@ def lengthOfLongestSubstring(s: str) -> int:
             }
         }
 
-        // Exponential Backoff Fetch Helper for Gemini API
-        async function fetchWithBackoff(url, options, maxRetries = 4) {
-            let delay = 1000;
-            for (let attempt = 0; attempt <= maxRetries; attempt++) {
-                try {
-                    const response = await fetch(url, options);
-                    if (response.ok) {
-                        return await response.json();
-                    }
-                    if (response.status === 429 || response.status >= 500) {
-                        if (attempt === maxRetries) throw new Error(`API error: ${response.status}`);
-                        await new Promise(res => setTimeout(res, delay));
-                        delay *= 2;
-                    } else {
-                        const errBody = await response.text();
-                        throw new Error(`Request failed (${response.status}): ${errBody}`);
-                    }
-                } catch (err) {
-                    if (attempt === maxRetries) throw err;
-                    await new Promise(res => setTimeout(res, delay));
-                    delay *= 2;
-                }
-            }
-        }
-
-        // Call Gemini API with Structured JSON Schema to parse the DSA session
+        // Call our secure Vercel Serverless Function (/api/summarize)
+        // The Gemini API key lives safely in Vercel Environment Variables on the server!
         async function summarizeDSASession(rawContent, linkUrl, topicHint) {
-            const apiKey = ""; // Canvas provides runtime key automatically
-            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
-
-            const systemPrompt = `You are an expert Data Structures & Algorithms (DSA) mentor and technical note-taker.
-Analyze the provided DSA chat transcript or webpage text. Extract and organize the session into a structured study guide.
-Rules:
-1. "questionSummary": Clearly summarize the DSA problem statement, input/output expectations, and constraints.
-2. "myCode": Extract the user's attempted code cleanly. If the user didn't provide code in the chat, write "// No initial user code provided in the chat."
-3. "geminiCode": Extract Gemini's optimal/corrected code cleanly. If Gemini didn't provide code, provide the optimal solution for the discussed question.
-4. "mistakesMade": List specific logical bugs, edge cases missed, syntax errors, or time/space complexity bottlenecks in the user's approach. Be constructive and exact.
-5. "thingsToRemember": List actionable key takeaways, DSA patterns, boundary conditions, and complexity insights for future revision.`;
-
-            const userPrompt = `
-Topic Hint: ${topicHint || 'Auto-detect from conversation'}
-Chat Link: ${linkUrl || 'Not provided'}
-
-Chat Content:
-${rawContent}
-`;
-
-            const payload = {
-                contents: [{ parts: [{ text: userPrompt }] }],
-                systemInstruction: { parts: [{ text: systemPrompt }] },
-                generationConfig: {
-                    responseMimeType: "application/json",
-                    responseSchema: {
-                        type: "OBJECT",
-                        properties: {
-                            problemTitle: { type: "STRING", description: "Concise title of the DSA problem" },
-                            dsaTopic: { type: "STRING", description: "Primary DSA topic/pattern (e.g., Sliding Window, Dynamic Programming, Graphs)" },
-                            complexitySummary: { type: "STRING", description: "Optimal Time & Space complexity (e.g., Time: O(N) | Space: O(K))" },
-                            programmingLanguage: { type: "STRING", description: "Programming language used (e.g., Python, C++, Java, JavaScript)" },
-                            questionSummary: { type: "STRING", description: "Clear, concise summary of the problem statement and constraints" },
-                            myCode: { type: "STRING", description: "The user's initial code attempt, formatted with proper indentation" },
-                            geminiCode: { type: "STRING", description: "Gemini's optimal/corrected code solution, formatted with proper indentation" },
-                            mistakesMade: {
-                                type: "ARRAY",
-                                items: { type: "STRING" },
-                                description: "Specific mistakes, bugs, or inefficiencies in the user's code/thinking"
-                            },
-                            thingsToRemember: {
-                                type: "ARRAY",
-                                items: { type: "STRING" },
-                                description: "Key takeaways, patterns, and edge cases to remember for revision"
-                            }
-                        },
-                        required: [
-                            "problemTitle",
-                            "dsaTopic",
-                            "complexitySummary",
-                            "programmingLanguage",
-                            "questionSummary",
-                            "myCode",
-                            "geminiCode",
-                            "mistakesMade",
-                            "thingsToRemember"
-                        ]
-                    }
-                }
-            };
-
-            const result = await fetchWithBackoff(apiUrl, {
+            const response = await fetch('/api/summarize', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
+                body: JSON.stringify({
+                    rawContent,
+                    linkUrl,
+                    topicHint
+                })
             });
 
-            const text = result?.candidates?.[0]?.content?.parts?.[0]?.text;
-            if (!text) throw new Error("Empty response from Gemini API.");
-            return JSON.parse(text);
+            const data = await response.json();
+            if (!response.ok) {
+                throw new Error(data.error || `Server error (${response.status})`);
+            }
+            return data;
         }
 
         // Render structured JSON into the editable preview pane
@@ -633,7 +559,7 @@ ${rawContent}
                 console.error(error);
                 loadingState.classList.add('hidden');
                 emptyState.classList.remove('hidden');
-                showToast('Failed to analyze chat content. Please check your input and try again.', 'error');
+                showToast(error.message || 'Failed to analyze chat content. Please check your server configuration.', 'error');
             } finally {
                 analyzeBtn.disabled = false;
             }
