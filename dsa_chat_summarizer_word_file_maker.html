@@ -1,0 +1,976 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DSA Chat Summarizer & Word (.docx) Maker</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Inter & Fira Code Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- docx.js for generating native Microsoft Word (.docx) files -->
+    <script src="https://unpkg.com/docx@8.5.0/build/index.umd.js"></script>
+    <!-- FileSaver.js for downloading the generated .docx blob -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        code, pre, .font-mono {
+            font-family: 'Fira Code', monospace;
+        }
+        /* Custom subtle scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.05);
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(100, 116, 139, 0.3);
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(100, 116, 139, 0.5);
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col selection:bg-indigo-100 selection:text-indigo-900">
+
+    <!-- Top Navigation Bar -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+                <div class="bg-indigo-600 text-white p-2 rounded-xl shadow-sm">
+                    <i data-lucide="file-code-2" class="w-6 h-6"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-bold tracking-tight text-slate-900">DSA NoteForge</h1>
+                    <p class="text-xs text-slate-500 hidden sm:block">Chat Link & Transcript to Structured .DOCX Study Guide</p>
+                </div>
+            </div>
+            <div class="flex items-center space-x-2">
+                <button id="loadSampleBtn" type="button" class="text-xs sm:text-sm font-medium text-indigo-600 hover:text-indigo-700 bg-indigo-50 hover:bg-indigo-100 px-3 py-2 rounded-lg transition-colors flex items-center space-x-1.5">
+                    <i data-lucide="sparkles" class="w-4 h-4"></i>
+                    <span>Try Sample DSA Chat</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Custom Notification Banner (Replaces alert()) -->
+    <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col space-y-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+    <!-- Main Content Grid -->
+    <main class="flex-grow max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            
+            <!-- Left Column: Input Controls -->
+            <div class="lg:col-span-5 space-y-6">
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-5">
+                    <div class="flex items-center justify-between border-b border-slate-100 pb-4">
+                        <h2 class="text-base font-semibold text-slate-800 flex items-center space-x-2">
+                            <i data-lucide="link" class="w-4 h-4 text-indigo-600"></i>
+                            <span>Source Input</span>
+                        </h2>
+                        <span class="text-xs font-medium px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">Gemini AI Powered</span>
+                    </div>
+
+                    <!-- Chat Link Input -->
+                    <div class="space-y-2">
+                        <label for="chatLink" class="block text-sm font-medium text-slate-700">
+                            DSA Chat Share Link
+                        </label>
+                        <div class="relative">
+                            <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                                <i data-lucide="globe" class="w-4 h-4 text-slate-400"></i>
+                            </div>
+                            <input 
+                                type="url" 
+                                id="chatLink" 
+                                placeholder="https://gemini.google.com/share/..." 
+                                class="block w-full pl-10 pr-3 py-2.5 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-shadow bg-slate-50 focus:bg-white"
+                            >
+                        </div>
+                        <p class="text-xs text-slate-500 leading-relaxed">
+                            Paste your shared chat link. <span class="text-amber-700 font-medium">Tip:</span> If a link is private or blocked by browser CORS policies, paste the chat text below as a reliable fallback.
+                        </p>
+                    </div>
+
+                    <!-- Divider -->
+                    <div class="relative flex py-1 items-center">
+                        <div class="flex-grow border-t border-slate-200"></div>
+                        <span class="flex-shrink mx-3 text-xs font-medium text-slate-400 uppercase tracking-wider">And / Or Paste Chat Content</span>
+                        <div class="flex-grow border-t border-slate-200"></div>
+                    </div>
+
+                    <!-- Chat Transcript Input -->
+                    <div class="space-y-2">
+                        <div class="flex justify-between items-center">
+                            <label for="chatTranscript" class="block text-sm font-medium text-slate-700">
+                                Raw Chat Conversation
+                            </label>
+                            <button id="clearInputBtn" type="button" class="text-xs text-slate-400 hover:text-slate-600 transition-colors">
+                                Clear
+                            </button>
+                        </div>
+                        <textarea 
+                            id="chatTranscript" 
+                            rows="9" 
+                            placeholder="Paste your DSA question, your attempted code, and Gemini's feedback/solution here..."
+                            class="block w-full p-3 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-shadow bg-slate-50 focus:bg-white font-mono text-xs leading-relaxed"
+                        ></textarea>
+                    </div>
+
+                    <!-- Optional Custom Document Title -->
+                    <div class="space-y-1.5">
+                        <label for="docTopic" class="block text-xs font-medium text-slate-600">
+                            Optional File Prefix / Topic Tag
+                        </label>
+                        <input 
+                            type="text" 
+                            id="docTopic" 
+                            placeholder="e.g., LeetCode 322 - Coin Change (DP)" 
+                            class="block w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 bg-slate-50 focus:bg-white"
+                        >
+                    </div>
+
+                    <!-- Analyze Button -->
+                    <button 
+                        id="analyzeBtn" 
+                        type="button" 
+                        class="w-full py-3 px-4 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-semibold rounded-xl shadow-sm hover:shadow transition-all flex items-center justify-center space-x-2 disabled:opacity-60 disabled:cursor-not-allowed"
+                    >
+                        <i data-lucide="cpu" class="w-5 h-5"></i>
+                        <span>Analyze & Structure DSA Notes</span>
+                    </button>
+                </div>
+
+                <!-- Quick Feature Checklist Card -->
+                <div class="bg-slate-900 text-slate-200 rounded-2xl p-5 shadow-sm space-y-3">
+                    <h3 class="text-xs font-semibold uppercase tracking-wider text-indigo-400">What gets compiled into your .DOCX</h3>
+                    <ul class="space-y-2 text-xs text-slate-300">
+                        <li class="flex items-start space-x-2">
+                            <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"></i>
+                            <span><strong>Problem Statement:</strong> Clean summary, constraints & core DSA pattern.</span>
+                        </li>
+                        <li class="flex items-start space-x-2">
+                            <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"></i>
+                            <span><strong>Code Comparison:</strong> Your initial attempt side-by-side with Gemini's optimal solution.</span>
+                        </li>
+                        <li class="flex items-start space-x-2">
+                            <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"></i>
+                            <span><strong>Mistake Log:</strong> Exact bugs, edge cases missed, or complexity bottlenecks.</span>
+                        </li>
+                        <li class="flex items-start space-x-2">
+                            <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"></i>
+                            <span><strong>Things to Remember:</strong> Key revision takeaways & complexity analysis.</span>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+
+            <!-- Right Column: Document Preview & Word Export -->
+            <div class="lg:col-span-7">
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden flex flex-col min-h-[620px]">
+                    
+                    <!-- Preview Header Bar -->
+                    <div class="bg-slate-50 border-b border-slate-200 px-6 py-4 flex flex-wrap items-center justify-between gap-3">
+                        <div class="flex items-center space-x-2">
+                            <i data-lucide="file-text" class="w-5 h-5 text-indigo-600"></i>
+                            <h2 class="text-base font-semibold text-slate-800">Word Document Preview</h2>
+                        </div>
+                        <button 
+                            id="downloadDocxBtn" 
+                            type="button" 
+                            disabled
+                            class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:text-slate-500 text-white text-sm font-semibold rounded-xl shadow-sm transition-all flex items-center space-x-2 disabled:cursor-not-allowed"
+                        >
+                            <i data-lucide="download" class="w-4 h-4"></i>
+                            <span>Download .DOCX</span>
+                        </button>
+                    </div>
+
+                    <!-- Loading Overlay State -->
+                    <div id="loadingState" class="hidden flex-grow flex flex-col items-center justify-center p-12 text-center space-y-4">
+                        <div class="relative">
+                            <div class="w-14 h-14 border-4 border-indigo-100 border-t-indigo-600 rounded-full animate-spin"></div>
+                            <i data-lucide="sparkles" class="w-6 h-6 text-indigo-600 absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2"></i>
+                        </div>
+                        <div class="space-y-1">
+                            <h3 class="text-base font-semibold text-slate-800" id="loadingTitle">Extracting & Structuring DSA Session...</h3>
+                            <p class="text-xs text-slate-500 max-w-sm" id="loadingSubtitle">Parsing question details, separating your code from Gemini's solution, and identifying key mistakes.</p>
+                        </div>
+                    </div>
+
+                    <!-- Empty State -->
+                    <div id="emptyState" class="flex-grow flex flex-col items-center justify-center p-12 text-center space-y-4">
+                        <div class="w-16 h-16 bg-slate-100 text-slate-400 rounded-2xl flex items-center justify-center">
+                            <i data-lucide="file-plus-2" class="w-8 h-8"></i>
+                        </div>
+                        <div class="space-y-1.5 max-w-md">
+                            <h3 class="text-base font-semibold text-slate-800">No Document Generated Yet</h3>
+                            <p class="text-sm text-slate-500">
+                                Paste your DSA chat link or conversation transcript on the left and click <strong>Analyze & Structure DSA Notes</strong> to preview and export your formatted Word file.
+                            </p>
+                        </div>
+                    </div>
+
+                    <!-- Structured Document Preview Content (Editable fields for user fine-tuning before export) -->
+                    <div id="previewContent" class="hidden p-6 sm:p-8 space-y-6 overflow-y-auto max-h-[780px]">
+                        
+                        <!-- Document Header Banner -->
+                        <div class="border-b-2 border-indigo-600 pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <div>
+                                <span id="prevCategory" class="inline-block text-xs font-bold uppercase tracking-wider text-indigo-600 bg-indigo-50 px-2.5 py-1 rounded-md mb-1.5">Dynamic Programming</span>
+                                <h1 id="prevTitle" contenteditable="true" class="text-xl sm:text-2xl font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-300 rounded px-1 -mx-1">Problem Title</h1>
+                            </div>
+                            <div class="text-xs text-slate-500 font-mono bg-slate-100 px-3 py-1.5 rounded-lg self-start sm:self-center">
+                                <span id="prevComplexity">Time: O(N) | Space: O(1)</span>
+                            </div>
+                        </div>
+
+                        <!-- Source Link Reference (if provided) -->
+                        <div id="prevLinkWrapper" class="hidden text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 flex items-center space-x-2">
+                            <i data-lucide="external-link" class="w-3.5 h-3.5 text-indigo-500 shrink-0"></i>
+                            <span class="truncate">Chat Reference: <a id="prevLinkAnchor" href="#" target="_blank" class="text-indigo-600 underline"></a></span>
+                        </div>
+
+                        <!-- Section 1: The Question -->
+                        <section class="space-y-2">
+                            <h3 class="text-sm font-bold uppercase tracking-wider text-slate-800 flex items-center space-x-2">
+                                <span class="w-6 h-6 rounded-md bg-indigo-100 text-indigo-700 flex items-center justify-center text-xs font-bold">1</span>
+                                <span>The Question & Core Goal</span>
+                            </h3>
+                            <div id="prevQuestion" contenteditable="true" class="text-sm text-slate-700 leading-relaxed bg-slate-50 p-4 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-300"></div>
+                        </section>
+
+                        <!-- Section 2: My Attempted Code -->
+                        <section class="space-y-2">
+                            <div class="flex items-center justify-between">
+                                <h3 class="text-sm font-bold uppercase tracking-wider text-slate-800 flex items-center space-x-2">
+                                    <span class="w-6 h-6 rounded-md bg-amber-100 text-amber-700 flex items-center justify-center text-xs font-bold">2</span>
+                                    <span>My Code (Initial Attempt)</span>
+                                </h3>
+                                <span id="prevMyLang" class="text-xs font-mono text-slate-500">Code</span>
+                            </div>
+                            <pre class="bg-slate-900 text-slate-100 p-4 rounded-xl text-xs overflow-x-auto leading-relaxed border border-slate-800"><code id="prevMyCode" contenteditable="true" class="focus:outline-none block"></code></pre>
+                        </section>
+
+                        <!-- Section 3: Gemini's Optimal Code -->
+                        <section class="space-y-2">
+                            <div class="flex items-center justify-between">
+                                <h3 class="text-sm font-bold uppercase tracking-wider text-slate-800 flex items-center space-x-2">
+                                    <span class="w-6 h-6 rounded-md bg-emerald-100 text-emerald-700 flex items-center justify-center text-xs font-bold">3</span>
+                                    <span>Gemini's Optimal Code</span>
+                                </h3>
+                                <span id="prevGeminiLang" class="text-xs font-mono text-emerald-600 font-medium">Optimal Solution</span>
+                            </div>
+                            <pre class="bg-slate-900 text-emerald-50 p-4 rounded-xl text-xs overflow-x-auto leading-relaxed border border-slate-800"><code id="prevGeminiCode" contenteditable="true" class="focus:outline-none block"></code></pre>
+                        </section>
+
+                        <!-- Section 4: Mistakes I Made -->
+                        <section class="space-y-2">
+                            <h3 class="text-sm font-bold uppercase tracking-wider text-rose-700 flex items-center space-x-2">
+                                <span class="w-6 h-6 rounded-md bg-rose-100 text-rose-700 flex items-center justify-center text-xs font-bold">4</span>
+                                <span>Mistakes I Made</span>
+                            </h3>
+                            <ul id="prevMistakes" contenteditable="true" class="list-disc pl-5 space-y-1.5 text-sm text-slate-700 bg-rose-50/60 p-4 rounded-xl border border-rose-200 focus:outline-none focus:ring-2 focus:ring-rose-300"></ul>
+                        </section>
+
+                        <!-- Section 5: Things to Remember -->
+                        <section class="space-y-2">
+                            <h3 class="text-sm font-bold uppercase tracking-wider text-indigo-700 flex items-center space-x-2">
+                                <span class="w-6 h-6 rounded-md bg-indigo-100 text-indigo-700 flex items-center justify-center text-xs font-bold">5</span>
+                                <span>Things to Remember (Key Takeaways)</span>
+                            </h3>
+                            <ul id="prevTakeaways" contenteditable="true" class="list-disc pl-5 space-y-1.5 text-sm text-slate-700 bg-indigo-50/60 p-4 rounded-xl border border-indigo-200 focus:outline-none focus:ring-2 focus:ring-indigo-300"></ul>
+                        </section>
+
+                        <p class="text-xs text-slate-400 text-center pt-2">
+                            Click any section above to edit text directly before exporting to Word (.docx).
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Application Logic -->
+    <script>
+        // Initialize Lucide icons
+        lucide.createIcons();
+
+        // State object holding the structured DSA note data
+        let currentSummaryData = null;
+
+        // DOM Elements
+        const chatLinkInput = document.getElementById('chatLink');
+        const chatTranscriptInput = document.getElementById('chatTranscript');
+        const docTopicInput = document.getElementById('docTopic');
+        const analyzeBtn = document.getElementById('analyzeBtn');
+        const downloadDocxBtn = document.getElementById('downloadDocxBtn');
+        const loadSampleBtn = document.getElementById('loadSampleBtn');
+        const clearInputBtn = document.getElementById('clearInputBtn');
+
+        const emptyState = document.getElementById('emptyState');
+        const loadingState = document.getElementById('loadingState');
+        const loadingTitle = document.getElementById('loadingTitle');
+        const loadingSubtitle = document.getElementById('loadingSubtitle');
+        const previewContent = document.getElementById('previewContent');
+
+        // Toast Notification Helper (Replaces alert())
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            
+            const colors = {
+                info: 'bg-slate-900 text-white border-slate-700',
+                success: 'bg-emerald-600 text-white border-emerald-500',
+                warning: 'bg-amber-600 text-white border-amber-500',
+                error: 'bg-rose-600 text-white border-rose-500'
+            };
+
+            const icons = {
+                info: 'info',
+                success: 'check-circle',
+                warning: 'alert-triangle',
+                error: 'alert-circle'
+            };
+
+            toast.className = `pointer-events-auto flex items-center space-x-3 px-4 py-3 rounded-xl shadow-lg border text-sm font-medium transition-all duration-300 transform translate-y-2 opacity-0 ${colors[type] || colors.info}`;
+            toast.innerHTML = `
+                <i data-lucide="${icons[type] || 'info'}" class="w-4 h-4 shrink-0"></i>
+                <span class="flex-1">${message}</span>
+            `;
+
+            container.appendChild(toast);
+            lucide.createIcons({ root: toast });
+
+            // Animate in
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            // Remove after 4.5s
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 4500);
+        }
+
+        // Load Sample DSA Chat for quick demonstration
+        loadSampleBtn.addEventListener('click', () => {
+            chatLinkInput.value = 'https://gemini.google.com/share/dsa-longest-substring-no-repeats';
+            docTopicInput.value = 'LeetCode 3 - Longest Substring Without Repeating Characters';
+            chatTranscriptInput.value = `User: I'm trying to solve Longest Substring Without Repeating Characters. Here is my Python code, but it fails on "abba" and gets TLE on large inputs:
+
+def lengthOfLongestSubstring(s: str) -> int:
+    max_len = 0
+    for i in range(len(s)):
+        seen = set()
+        for j in range(i, len(s)):
+            if s[j] in seen:
+                break
+            seen.add(s[j])
+            max_len = max(max_len, j - i + 1)
+    return max_len
+
+Also when I tried using a dictionary to jump the left pointer, I wrote:
+left = seen[s[right]] + 1
+which moved 'left' backwards on "abba"!
+
+Gemini: Your first approach uses nested loops, resulting in O(N^2) time complexity, which causes Time Limit Exceeded (TLE) on long strings. In your sliding window optimization, when you encountered a duplicate character, you updated 'left' unconditionally without checking if the duplicate index was actually inside the current window (>= left).
+
+Here is the optimal O(N) Sliding Window solution in Python:
+
+def lengthOfLongestSubstring(s: str) -> int:
+    char_index = {}
+    left = 0
+    max_len = 0
+    
+    for right, char in enumerate(s):
+        if char in char_index and char_index[char] >= left:
+            left = char_index[char] + 1
+        char_index[char] = right
+        max_len = max(max_len, right - left + 1)
+        
+    return max_len`;
+            showToast('Loaded sample DSA chat! Click "Analyze & Structure DSA Notes".', 'info');
+        });
+
+        // Clear inputs
+        clearInputBtn.addEventListener('click', () => {
+            chatLinkInput.value = '';
+            chatTranscriptInput.value = '';
+            docTopicInput.value = '';
+            showToast('Inputs cleared.', 'info');
+        });
+
+        // Attempt to fetch URL text via a CORS-friendly proxy if user only provides a link
+        async function tryFetchLinkContent(url) {
+            try {
+                // Using Jina Reader API (r.jina.ai) which extracts clean text from public URLs with CORS enabled
+                const readerUrl = `https://r.jina.ai/${url}`;
+                const response = await fetch(readerUrl, {
+                    headers: { 'Accept': 'text/plain' }
+                });
+                if (!response.ok) return null;
+                const text = await response.text();
+                // Ensure we got meaningful content and not an empty login wall
+                if (text && text.length > 150 && !text.includes('Sign in - Google Accounts')) {
+                    return text.slice(0, 25000); // Limit token footprint
+                }
+                return null;
+            } catch (err) {
+                return null;
+            }
+        }
+
+        // Exponential Backoff Fetch Helper for Gemini API
+        async function fetchWithBackoff(url, options, maxRetries = 4) {
+            let delay = 1000;
+            for (let attempt = 0; attempt <= maxRetries; attempt++) {
+                try {
+                    const response = await fetch(url, options);
+                    if (response.ok) {
+                        return await response.json();
+                    }
+                    if (response.status === 429 || response.status >= 500) {
+                        if (attempt === maxRetries) throw new Error(`API error: ${response.status}`);
+                        await new Promise(res => setTimeout(res, delay));
+                        delay *= 2;
+                    } else {
+                        const errBody = await response.text();
+                        throw new Error(`Request failed (${response.status}): ${errBody}`);
+                    }
+                } catch (err) {
+                    if (attempt === maxRetries) throw err;
+                    await new Promise(res => setTimeout(res, delay));
+                    delay *= 2;
+                }
+            }
+        }
+
+        // Call Gemini API with Structured JSON Schema to parse the DSA session
+        async function summarizeDSASession(rawContent, linkUrl, topicHint) {
+            const apiKey = ""; // Canvas provides runtime key automatically
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+            const systemPrompt = `You are an expert Data Structures & Algorithms (DSA) mentor and technical note-taker.
+Analyze the provided DSA chat transcript or webpage text. Extract and organize the session into a structured study guide.
+Rules:
+1. "questionSummary": Clearly summarize the DSA problem statement, input/output expectations, and constraints.
+2. "myCode": Extract the user's attempted code cleanly. If the user didn't provide code in the chat, write "// No initial user code provided in the chat."
+3. "geminiCode": Extract Gemini's optimal/corrected code cleanly. If Gemini didn't provide code, provide the optimal solution for the discussed question.
+4. "mistakesMade": List specific logical bugs, edge cases missed, syntax errors, or time/space complexity bottlenecks in the user's approach. Be constructive and exact.
+5. "thingsToRemember": List actionable key takeaways, DSA patterns, boundary conditions, and complexity insights for future revision.`;
+
+            const userPrompt = `
+Topic Hint: ${topicHint || 'Auto-detect from conversation'}
+Chat Link: ${linkUrl || 'Not provided'}
+
+Chat Content:
+${rawContent}
+`;
+
+            const payload = {
+                contents: [{ parts: [{ text: userPrompt }] }],
+                systemInstruction: { parts: [{ text: systemPrompt }] },
+                generationConfig: {
+                    responseMimeType: "application/json",
+                    responseSchema: {
+                        type: "OBJECT",
+                        properties: {
+                            problemTitle: { type: "STRING", description: "Concise title of the DSA problem" },
+                            dsaTopic: { type: "STRING", description: "Primary DSA topic/pattern (e.g., Sliding Window, Dynamic Programming, Graphs)" },
+                            complexitySummary: { type: "STRING", description: "Optimal Time & Space complexity (e.g., Time: O(N) | Space: O(K))" },
+                            programmingLanguage: { type: "STRING", description: "Programming language used (e.g., Python, C++, Java, JavaScript)" },
+                            questionSummary: { type: "STRING", description: "Clear, concise summary of the problem statement and constraints" },
+                            myCode: { type: "STRING", description: "The user's initial code attempt, formatted with proper indentation" },
+                            geminiCode: { type: "STRING", description: "Gemini's optimal/corrected code solution, formatted with proper indentation" },
+                            mistakesMade: {
+                                type: "ARRAY",
+                                items: { type: "STRING" },
+                                description: "Specific mistakes, bugs, or inefficiencies in the user's code/thinking"
+                            },
+                            thingsToRemember: {
+                                type: "ARRAY",
+                                items: { type: "STRING" },
+                                description: "Key takeaways, patterns, and edge cases to remember for revision"
+                            }
+                        },
+                        required: [
+                            "problemTitle",
+                            "dsaTopic",
+                            "complexitySummary",
+                            "programmingLanguage",
+                            "questionSummary",
+                            "myCode",
+                            "geminiCode",
+                            "mistakesMade",
+                            "thingsToRemember"
+                        ]
+                    }
+                }
+            };
+
+            const result = await fetchWithBackoff(apiUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+
+            const text = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (!text) throw new Error("Empty response from Gemini API.");
+            return JSON.parse(text);
+        }
+
+        // Render structured JSON into the editable preview pane
+        function renderPreview(data, chatLink) {
+            currentSummaryData = data;
+
+            document.getElementById('prevCategory').textContent = data.dsaTopic || 'DSA Concept';
+            document.getElementById('prevTitle').textContent = data.problemTitle || 'DSA Problem Summary';
+            document.getElementById('prevComplexity').textContent = data.complexitySummary || 'Optimal Complexity';
+            document.getElementById('prevQuestion').textContent = data.questionSummary || '';
+
+            const langLabel = data.programmingLanguage || 'Code';
+            document.getElementById('prevMyLang').textContent = `${langLabel} (User)`;
+            document.getElementById('prevGeminiLang').textContent = `${langLabel} (Gemini Optimal)`;
+
+            document.getElementById('prevMyCode').textContent = data.myCode || '// No code provided';
+            document.getElementById('prevGeminiCode').textContent = data.geminiCode || '// No code provided';
+
+            // Link display
+            const linkWrapper = document.getElementById('prevLinkWrapper');
+            const linkAnchor = document.getElementById('prevLinkAnchor');
+            if (chatLink) {
+                linkWrapper.classList.remove('hidden');
+                linkAnchor.href = chatLink;
+                linkAnchor.textContent = chatLink;
+            } else {
+                linkWrapper.classList.add('hidden');
+            }
+
+            // Populate Mistakes list
+            const mistakesList = document.getElementById('prevMistakes');
+            mistakesList.innerHTML = '';
+            (data.mistakesMade || []).forEach(item => {
+                const li = document.createElement('li');
+                li.textContent = item;
+                mistakesList.appendChild(li);
+            });
+
+            // Populate Things to Remember list
+            const takeawaysList = document.getElementById('prevTakeaways');
+            takeawaysList.innerHTML = '';
+            (data.thingsToRemember || []).forEach(item => {
+                const li = document.createElement('li');
+                li.textContent = item;
+                takeawaysList.appendChild(li);
+            });
+
+            // Toggle visibility states
+            emptyState.classList.add('hidden');
+            loadingState.classList.add('hidden');
+            previewContent.classList.remove('hidden');
+            downloadDocxBtn.disabled = false;
+        }
+
+        // Handle Analyze Button Click
+        analyzeBtn.addEventListener('click', async () => {
+            const link = chatLinkInput.value.trim();
+            let transcript = chatTranscriptInput.value.trim();
+            const topicHint = docTopicInput.value.trim();
+
+            if (!link && !transcript) {
+                showToast('Please enter a DSA chat link or paste your chat transcript first.', 'warning');
+                return;
+            }
+
+            // UI Loading State
+            analyzeBtn.disabled = true;
+            downloadDocxBtn.disabled = true;
+            emptyState.classList.add('hidden');
+            previewContent.classList.add('hidden');
+            loadingState.classList.remove('hidden');
+
+            try {
+                // If user provided a link without pasting the full transcript, attempt to fetch public link content
+                if (link && transcript.length < 60) {
+                    loadingTitle.textContent = 'Fetching DSA Chat Link...';
+                    loadingSubtitle.textContent = 'Attempting to read public content from your shared link.';
+                    const fetchedText = await tryFetchLinkContent(link);
+
+                    if (fetchedText) {
+                        transcript = `${transcript}\n\n[Extracted from Link]:\n${fetchedText}`;
+                        showToast('Successfully read content from the shared link!', 'success');
+                    } else if (!transcript) {
+                        // Link is private/login-walled/CORS-restricted and no fallback text was pasted
+                        loadingState.classList.add('hidden');
+                        emptyState.classList.remove('hidden');
+                        analyzeBtn.disabled = false;
+                        showToast('Could not read link directly (it may be private or require sign-in). Please paste the chat conversation into the text box below.', 'warning');
+                        chatTranscriptInput.focus();
+                        return;
+                    }
+                }
+
+                loadingTitle.textContent = 'Structuring Your DSA Notes...';
+                loadingSubtitle.textContent = 'Extracting the question, comparing code, and highlighting mistakes & takeaways.';
+
+                const structuredData = await summarizeDSASession(transcript, link, topicHint);
+                renderPreview(structuredData, link);
+                showToast('DSA summary ready! Review or edit the preview, then download your .DOCX.', 'success');
+
+            } catch (error) {
+                console.error(error);
+                loadingState.classList.add('hidden');
+                emptyState.classList.remove('hidden');
+                showToast('Failed to analyze chat content. Please check your input and try again.', 'error');
+            } finally {
+                analyzeBtn.disabled = false;
+            }
+        });
+
+        // Helper to split multiline code into docx Paragraphs with monospace styling
+        function createCodeBlockParagraphs(codeString, borderColorHex, bgFillHex) {
+            const { Paragraph, TextRun, BorderStyle } = window.docx;
+            const lines = (codeString || '').split('\n');
+
+            return lines.map((line, idx) => {
+                const isFirst = idx === 0;
+                const isLast = idx === lines.length - 1;
+
+                return new Paragraph({
+                    spacing: {
+                        before: isFirst ? 120 : 0,
+                        after: isLast ? 200 : 20,
+                        line: 260
+                    },
+                    indent: { left: 240, right: 240 },
+                    shading: { fill: bgFillHex },
+                    border: {
+                        left: { style: BorderStyle.SINGLE, size: 18, color: borderColorHex, space: 10 },
+                        top: isFirst ? { style: BorderStyle.SINGLE, size: 4, color: "E2E8F0", space: 6 } : undefined,
+                        bottom: isLast ? { style: BorderStyle.SINGLE, size: 4, color: "E2E8F0", space: 6 } : undefined,
+                        right: { style: BorderStyle.SINGLE, size: 4, color: "E2E8F0", space: 10 }
+                    },
+                    children: [
+                        new TextRun({
+                            text: line.length === 0 ? " " : line,
+                            font: "Consolas",
+                            size: 19, // 9.5pt
+                            color: "1E293B"
+                        })
+                    ]
+                });
+            });
+        }
+
+        // Read latest edits from DOM (in case user edited the contenteditable preview)
+        function getEditedDataFromPreview() {
+            const mistakesNodes = document.querySelectorAll('#prevMistakes li');
+            const mistakes = Array.from(mistakesNodes)
+                .map(li => li.innerText.trim())
+                .filter(Boolean);
+
+            const takeawaysNodes = document.querySelectorAll('#prevTakeaways li');
+            const takeaways = Array.from(takeawaysNodes)
+                .map(li => li.innerText.trim())
+                .filter(Boolean);
+
+            return {
+                problemTitle: document.getElementById('prevTitle').innerText.trim(),
+                dsaTopic: document.getElementById('prevCategory').innerText.trim(),
+                complexitySummary: document.getElementById('prevComplexity').innerText.trim(),
+                programmingLanguage: currentSummaryData?.programmingLanguage || 'Code',
+                questionSummary: document.getElementById('prevQuestion').innerText.trim(),
+                myCode: document.getElementById('prevMyCode').innerText,
+                geminiCode: document.getElementById('prevGeminiCode').innerText,
+                mistakesMade: mistakes.length ? mistakes : [document.getElementById('prevMistakes').innerText.trim()],
+                thingsToRemember: takeaways.length ? takeaways : [document.getElementById('prevTakeaways').innerText.trim()],
+                chatLink: chatLinkInput.value.trim()
+            };
+        }
+
+        // Generate and Download Microsoft Word (.docx) File
+        downloadDocxBtn.addEventListener('click', async () => {
+            if (!currentSummaryData) return;
+
+            try {
+                const data = getEditedDataFromPreview();
+                const {
+                    Document, Packer, Paragraph, TextRun, HeadingLevel,
+                    AlignmentType, BorderStyle, ExternalHyperlink
+                } = window.docx;
+
+                const docChildren = [];
+
+                // 1. Category / Topic Tag
+                docChildren.push(
+                    new Paragraph({
+                        spacing: { after: 60 },
+                        children: [
+                            new TextRun({
+                                text: `DSA STUDY NOTE  |  ${data.dsaTopic.toUpperCase()}`,
+                                bold: true,
+                                size: 18,
+                                color: "4F46E5"
+                            })
+                        ]
+                    })
+                );
+
+                // 2. Document Main Title
+                docChildren.push(
+                    new Paragraph({
+                        heading: HeadingLevel.TITLE,
+                        spacing: { after: 100 },
+                        children: [
+                            new TextRun({
+                                text: data.problemTitle,
+                                bold: true,
+                                size: 36,
+                                color: "0F172A"
+                            })
+                        ]
+                    })
+                );
+
+                // 3. Complexity & Metadata Bar
+                docChildren.push(
+                    new Paragraph({
+                        spacing: { after: data.chatLink ? 80 : 240 },
+                        border: {
+                            bottom: { style: BorderStyle.SINGLE, size: 12, color: "4F46E5", space: 8 }
+                        },
+                        children: [
+                            new TextRun({
+                                text: `Language: ${data.programmingLanguage}    •    ${data.complexitySummary}`,
+                                bold: true,
+                                size: 20,
+                                color: "475569"
+                            })
+                        ]
+                    })
+                );
+
+                // Optional Chat Link Reference
+                if (data.chatLink) {
+                    docChildren.push(
+                        new Paragraph({
+                            spacing: { before: 80, after: 240 },
+                            children: [
+                                new TextRun({
+                                    text: "Chat Link: ",
+                                    bold: true,
+                                    size: 18,
+                                    color: "64748B"
+                                }),
+                                new ExternalHyperlink({
+                                    children: [
+                                        new TextRun({
+                                            text: data.chatLink,
+                                            style: "Hyperlink",
+                                            size: 18,
+                                            color: "4F46E5"
+                                        })
+                                    ],
+                                    link: data.chatLink
+                                })
+                            ]
+                        })
+                    );
+                }
+
+                // SECTION 1: THE QUESTION
+                docChildren.push(
+                    new Paragraph({
+                        heading: HeadingLevel.HEADING_1,
+                        spacing: { before: 200, after: 100 },
+                        children: [
+                            new TextRun({
+                                text: "1. The Question & Core Goal",
+                                bold: true,
+                                size: 26,
+                                color: "1E293B"
+                            })
+                        ]
+                    }),
+                    new Paragraph({
+                        spacing: { after: 220, line: 300 },
+                        shading: { fill: "F8FAFC" },
+                        indent: { left: 160, right: 160 },
+                        children: [
+                            new TextRun({
+                                text: data.questionSummary,
+                                size: 22,
+                                color: "334155"
+                            })
+                        ]
+                    })
+                );
+
+                // SECTION 2: MY CODE
+                docChildren.push(
+                    new Paragraph({
+                        heading: HeadingLevel.HEADING_1,
+                        spacing: { before: 200, after: 80 },
+                        children: [
+                            new TextRun({
+                                text: `2. My Code (${data.programmingLanguage} Attempt)`,
+                                bold: true,
+                                size: 26,
+                                color: "B45309" // Amber-700
+                            })
+                        ]
+                    }),
+                    ...createCodeBlockParagraphs(data.myCode, "F59E0B", "FFFBEB")
+                );
+
+                // SECTION 3: GEMINI CODE
+                docChildren.push(
+                    new Paragraph({
+                        heading: HeadingLevel.HEADING_1,
+                        spacing: { before: 200, after: 80 },
+                        children: [
+                            new TextRun({
+                                text: `3. Gemini's Optimal Code (${data.programmingLanguage})`,
+                                bold: true,
+                                size: 26,
+                                color: "047857" // Emerald-700
+                            })
+                        ]
+                    }),
+                    ...createCodeBlockParagraphs(data.geminiCode, "10B981", "ECFDF5")
+                );
+
+                // SECTION 4: MISTAKES I MADE
+                docChildren.push(
+                    new Paragraph({
+                        heading: HeadingLevel.HEADING_1,
+                        spacing: { before: 220, after: 100 },
+                        children: [
+                            new TextRun({
+                                text: "4. Mistakes I Made",
+                                bold: true,
+                                size: 26,
+                                color: "BE123C" // Rose-700
+                            })
+                        ]
+                    })
+                );
+
+                data.mistakesMade.forEach(mistake => {
+                    if (!mistake) return;
+                    docChildren.push(
+                        new Paragraph({
+                            bullet: { level: 0 },
+                            spacing: { after: 80, line: 280 },
+                            children: [
+                                new TextRun({
+                                    text: mistake,
+                                    size: 22,
+                                    color: "1E293B"
+                                })
+                            ]
+                        })
+                    );
+                });
+
+                // SECTION 5: THINGS TO REMEMBER
+                docChildren.push(
+                    new Paragraph({
+                        heading: HeadingLevel.HEADING_1,
+                        spacing: { before: 240, after: 100 },
+                        children: [
+                            new TextRun({
+                                text: "5. Things to Remember (Key Takeaways)",
+                                bold: true,
+                                size: 26,
+                                color: "4338CA" // Indigo-700
+                            })
+                        ]
+                    })
+                );
+
+                data.thingsToRemember.forEach(point => {
+                    if (!point) return;
+                    docChildren.push(
+                        new Paragraph({
+                            bullet: { level: 0 },
+                            spacing: { after: 80, line: 280 },
+                            children: [
+                                new TextRun({
+                                    text: point,
+                                    size: 22,
+                                    color: "1E293B"
+                                })
+                            ]
+                        })
+                    );
+                });
+
+                // Footer Timestamp
+                docChildren.push(
+                    new Paragraph({
+                        alignment: AlignmentType.RIGHT,
+                        spacing: { before: 360 },
+                        children: [
+                            new TextRun({
+                                text: `Generated on ${new Date().toLocaleDateString()} via DSA NoteForge`,
+                                italics: true,
+                                size: 16,
+                                color: "94A3B8"
+                            })
+                        ]
+                    })
+                );
+
+                // Build .docx Document
+                const doc = new Document({
+                    styles: {
+                        default: {
+                            document: {
+                                run: {
+                                    font: "Calibri",
+                                    size: 22
+                                }
+                            }
+                        }
+                    },
+                    sections: [{
+                        properties: {
+                            page: {
+                                margin: { top: 1080, right: 1080, bottom: 1080, left: 1080 } // 0.75 inch margins
+                            }
+                        },
+                        children: docChildren
+                    }]
+                });
+
+                // Pack and trigger browser download
+                const blob = await Packer.toBlob(doc);
+                const safeFilename = (data.problemTitle || 'DSA_Study_Notes')
+                    .replace(/[^a-z0-9_\-\s]/gi, '')
+                    .trim()
+                    .replace(/\s+/g, '_');
+
+                saveAs(blob, `${safeFilename}.docx`);
+                showToast(`Downloaded "${safeFilename}.docx" successfully!`, 'success');
+
+            } catch (err) {
+                console.error('DOCX Generation Error:', err);
+                showToast('Error generating the Word document. Please try again.', 'error');
+            }
+        });
+    </script>
+</body>
+</html>
