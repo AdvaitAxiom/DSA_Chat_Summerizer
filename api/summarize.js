@@ -21,7 +21,7 @@ export default async function handler(req, res) {
         return res.status(400).json({ error: 'Missing chat content to analyze.' });
     }
 
-    const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
+    const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${apiKey}`;
 
     const systemPrompt = `You are an expert Data Structures & Algorithms (DSA) mentor and technical note-taker.
 Analyze the provided DSA chat transcript or webpage text. Extract and organize the session into a structured study guide.
