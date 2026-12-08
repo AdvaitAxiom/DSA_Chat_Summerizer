@@ -14,6 +14,8 @@
     <script src="https://unpkg.com/docx@8.5.0/build/index.umd.js"></script>
     <!-- FileSaver.js for downloading the generated .docx blob -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+    <!-- html2pdf.js for generating clean PDF exports -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 
     <style>
         body {
@@ -188,17 +190,28 @@
                     <div class="bg-slate-50 border-b border-slate-200 px-6 py-4 flex flex-wrap items-center justify-between gap-3">
                         <div class="flex items-center space-x-2">
                             <i data-lucide="file-text" class="w-5 h-5 text-indigo-600"></i>
-                            <h2 class="text-base font-semibold text-slate-800">Word Document Preview</h2>
+                            <h2 class="text-base font-semibold text-slate-800">Document Preview</h2>
                         </div>
-                        <button 
-                            id="downloadDocxBtn" 
-                            type="button" 
-                            disabled
-                            class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:text-slate-500 text-white text-sm font-semibold rounded-xl shadow-sm transition-all flex items-center space-x-2 disabled:cursor-not-allowed"
-                        >
-                            <i data-lucide="download" class="w-4 h-4"></i>
-                            <span>Download .DOCX</span>
-                        </button>
+                        <div class="flex items-center space-x-2">
+                            <button 
+                                id="downloadPdfBtn" 
+                                type="button" 
+                                disabled
+                                class="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 disabled:bg-slate-300 disabled:text-slate-500 text-white text-sm font-semibold rounded-xl shadow-sm transition-all flex items-center space-x-1.5 disabled:cursor-not-allowed"
+                            >
+                                <i data-lucide="file-down" class="w-4 h-4"></i>
+                                <span>Download .PDF</span>
+                            </button>
+                            <button 
+                                id="downloadDocxBtn" 
+                                type="button" 
+                                disabled
+                                class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:text-slate-500 text-white text-sm font-semibold rounded-xl shadow-sm transition-all flex items-center space-x-1.5 disabled:cursor-not-allowed"
+                            >
+                                <i data-lucide="download" class="w-4 h-4"></i>
+                                <span>Download .DOCX</span>
+                            </button>
+                        </div>
                     </div>
 
                     <!-- Loading Overlay State -->
@@ -320,6 +333,7 @@
         const docTopicInput = document.getElementById('docTopic');
         const analyzeBtn = document.getElementById('analyzeBtn');
         const downloadDocxBtn = document.getElementById('downloadDocxBtn');
+        const downloadPdfBtn = document.getElementById('downloadPdfBtn');
         const loadSampleBtn = document.getElementById('loadSampleBtn');
         const clearInputBtn = document.getElementById('clearInputBtn');
 
@@ -517,6 +531,7 @@ def lengthOfLongestSubstring(s: str) -> int:
             loadingState.classList.add('hidden');
             previewContent.classList.remove('hidden');
             downloadDocxBtn.disabled = false;
+            downloadPdfBtn.disabled = false;
         }
 
         // Handle Analyze Button Click
@@ -533,6 +548,7 @@ def lengthOfLongestSubstring(s: str) -> int:
             // UI Loading State
             analyzeBtn.disabled = true;
             downloadDocxBtn.disabled = true;
+            downloadPdfBtn.disabled = true;
             emptyState.classList.add('hidden');
             previewContent.classList.add('hidden');
             loadingState.classList.remove('hidden');
@@ -905,6 +921,109 @@ def lengthOfLongestSubstring(s: str) -> int:
             } catch (err) {
                 console.error('DOCX Generation Error:', err);
                 showToast('Error generating the Word document. Please try again.', 'error');
+            }
+        });
+
+        // Escape HTML helper for safe PDF rendering
+        function escapeHtml(str) {
+            return (str || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        // Generate and Download Clean PDF File
+        downloadPdfBtn.addEventListener('click', async () => {
+            if (!currentSummaryData) return;
+
+            downloadPdfBtn.disabled = true;
+            try {
+                const data = getEditedDataFromPreview();
+                const safeFilename = (data.problemTitle || 'DSA_Study_Notes')
+                    .replace(/[^a-z0-9_\-\s]/gi, '')
+                    .trim()
+                    .replace(/\s+/g, '_');
+
+                // Build a dedicated clean print container so scrollbars/dark blocks render crisply on A4 paper
+                const pdfWrapper = document.createElement('div');
+                pdfWrapper.style.fontFamily = "'Inter', Arial, sans-serif";
+                pdfWrapper.style.color = '#0f172a';
+                pdfWrapper.style.padding = '12px';
+                pdfWrapper.style.lineHeight = '1.5';
+
+                const mistakesHtml = data.mistakesMade
+                    .map(m => `<li style="margin-bottom: 6px;">${escapeHtml(m)}</li>`)
+                    .join('');
+                const takeawaysHtml = data.thingsToRemember
+                    .map(t => `<li style="margin-bottom: 6px;">${escapeHtml(t)}</li>`)
+                    .join('');
+
+                pdfWrapper.innerHTML = `
+                    <div style="border-bottom: 2px solid #4f46e5; padding-bottom: 12px; margin-bottom: 16px;">
+                        <div style="font-size: 11px; font-weight: 700; color: #4f46e5; text-transform: uppercase; letter-spacing: 0.05em;">
+                            DSA STUDY NOTE &nbsp;|&nbsp; ${escapeHtml(data.dsaTopic)}
+                        </div>
+                        <h1 style="font-size: 22px; font-weight: 700; margin: 4px 0 6px 0; color: #0f172a;">
+                            ${escapeHtml(data.problemTitle)}
+                        </h1>
+                        <div style="font-size: 12px; color: #475569; font-weight: 600;">
+                            Language: ${escapeHtml(data.programmingLanguage)} &nbsp;•&nbsp; ${escapeHtml(data.complexitySummary)}
+                        </div>
+                        ${data.chatLink ? `<div style="font-size: 11px; color: #4f46e5; margin-top: 6px; word-break: break-all;">Chat Link: ${escapeHtml(data.chatLink)}</div>` : ''}
+                    </div>
+
+                    <div style="margin-bottom: 18px; page-break-inside: avoid;">
+                        <h2 style="font-size: 14px; font-weight: 700; color: #1e293b; margin-bottom: 6px;">1. The Question & Core Goal</h2>
+                        <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 10px 12px; font-size: 12.5px; color: #334155;">
+                            ${escapeHtml(data.questionSummary).replace(/\n/g, '<br>')}
+                        </div>
+                    </div>
+
+                    <div style="margin-bottom: 18px; page-break-inside: avoid;">
+                        <h2 style="font-size: 14px; font-weight: 700; color: #b45309; margin-bottom: 6px;">2. My Code (${escapeHtml(data.programmingLanguage)} Attempt)</h2>
+                        <pre style="background: #fffbeb; border-left: 4px solid #f59e0b; border: 1px solid #fde68a; border-radius: 6px; padding: 10px 12px; font-family: 'Fira Code', Consolas, monospace; font-size: 11px; white-space: pre-wrap; word-break: break-word; color: #1e293b; margin: 0;">${escapeHtml(data.myCode)}</pre>
+                    </div>
+
+                    <div style="margin-bottom: 18px; page-break-inside: avoid;">
+                        <h2 style="font-size: 14px; font-weight: 700; color: #047857; margin-bottom: 6px;">3. Gemini's Optimal Code (${escapeHtml(data.programmingLanguage)})</h2>
+                        <pre style="background: #ecfdf5; border-left: 4px solid #10b981; border: 1px solid #a7f3d0; border-radius: 6px; padding: 10px 12px; font-family: 'Fira Code', Consolas, monospace; font-size: 11px; white-space: pre-wrap; word-break: break-word; color: #1e293b; margin: 0;">${escapeHtml(data.geminiCode)}</pre>
+                    </div>
+
+                    <div style="margin-bottom: 18px; page-break-inside: avoid;">
+                        <h2 style="font-size: 14px; font-weight: 700; color: #be123c; margin-bottom: 6px;">4. Mistakes I Made</h2>
+                        <ul style="background: #fff1f2; border: 1px solid #fecdd3; border-radius: 6px; padding: 10px 12px 10px 28px; font-size: 12.5px; color: #1e293b; margin: 0;">
+                            ${mistakesHtml}
+                        </ul>
+                    </div>
+
+                    <div style="margin-bottom: 14px; page-break-inside: avoid;">
+                        <h2 style="font-size: 14px; font-weight: 700; color: #4338ca; margin-bottom: 6px;">5. Things to Remember (Key Takeaways)</h2>
+                        <ul style="background: #eef2ff; border: 1px solid #c7d2fe; border-radius: 6px; padding: 10px 12px 10px 28px; font-size: 12.5px; color: #1e293b; margin: 0;">
+                            ${takeawaysHtml}
+                        </ul>
+                    </div>
+
+                    <div style="text-align: right; font-size: 10px; color: #94a3b8; font-style: italic; margin-top: 16px;">
+                        Generated on ${new Date().toLocaleDateString()} via DSA NoteForge
+                    </div>
+                `;
+
+                const opt = {
+                    margin: [10, 10, 10, 10], // 10mm margins
+                    filename: `${safeFilename}.pdf`,
+                    image: { type: 'jpeg', quality: 0.98 },
+                    html2canvas: { scale: 2, useCORS: true },
+                    jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+                };
+
+                await html2pdf().set(opt).from(pdfWrapper).save();
+                showToast(`Downloaded "${safeFilename}.pdf" successfully!`, 'success');
+            } catch (err) {
+                console.error('PDF Generation Error:', err);
+                showToast('Error generating the PDF file. Please try again.', 'error');
+            } finally {
+                downloadPdfBtn.disabled = false;
             }
         });
     </script>
